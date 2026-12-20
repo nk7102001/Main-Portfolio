@@ -11,24 +11,15 @@ const on = (el, ev, fn, opts) => el && el.addEventListener(ev, fn, opts);
 (function initPreloader() {
   const loader = $('#preloader');
   if (!loader) return;
-  document.body.classList.add('loading');
-
-  window.addEventListener('load', () => {
-    setTimeout(() => {
-      loader.classList.add('hidden');
-      document.body.classList.remove('loading');
-
-      // Trigger hero entrance after preloader
-      triggerHeroEntrance();
-    }, 2800);
-  });
+  loader.classList.add('hidden');
+  triggerHeroEntrance();
 })();
 
 /*    HERO ENTRANCE (GSAP)    */
 function triggerHeroEntrance() {
   if (typeof gsap === 'undefined') return;
 
-  gsap.registerPlugin(ScrollTrigger);
+  if (typeof ScrollTrigger !== 'undefined') gsap.registerPlugin(ScrollTrigger);
 
   const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
 
@@ -39,6 +30,8 @@ function triggerHeroEntrance() {
     .from('.hero-cta .btn', { y: 20, opacity: 0, duration: 0.5, stagger: 0.1 }, '-=0.3')
     .from('.hero-socials .social-icon', { scale: 0, opacity: 0, duration: 0.4, stagger: 0.07 }, '-=0.3')
     .from('.hero-img-wrapper', { scale: 0.85, opacity: 0, duration: 1, ease: 'elastic.out(1, 0.5)' }, '-=1.2');
+
+  tl.timeScale(1.6);
 
   // Navbar entrance
   gsap.from('#navbar', { y: -80, opacity: 0, duration: 0.8, ease: 'power2.out', delay: 0.1 });
@@ -104,7 +97,10 @@ function triggerHeroEntrance() {
 
       for (let j = i + 1; j < particles.length; j++) {
         const b = particles[j];
-        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        const dx = a.x - b.x, dy = a.y - b.y;
+        const distanceSquared = dx * dx + dy * dy;
+        if (distanceSquared >= MAX_DIST * MAX_DIST) continue;
+        const dist = Math.sqrt(distanceSquared);
         if (dist < MAX_DIST) {
           const alpha = (1 - dist / MAX_DIST) * 0.15;
           ctx.beginPath();
@@ -118,27 +114,39 @@ function triggerHeroEntrance() {
     }
   }
 
+  let frame = 0, inView = false;
   function animate() {
     ctx.clearRect(0, 0, W, H);
     particles.forEach(p => { p.update(); p.draw(); });
     drawConnections();
-    requestAnimationFrame(animate);
+    frame = requestAnimationFrame(animate);
   }
 
-  function init() {
-    resize();
-    particles = Array.from({ length: PARTICLE_COUNT }, () => new Particle());
-    animate();
+  function syncAnimation() {
+    if (inView && !document.hidden) {
+      if (!frame) frame = requestAnimationFrame(animate);
+    } else {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
   }
 
+  resize();
+  particles = Array.from({ length: PARTICLE_COUNT }, () => new Particle());
+  new IntersectionObserver(([entry]) => {
+    inView = entry.isIntersecting;
+    syncAnimation();
+  }).observe(canvas);
+  document.addEventListener('visibilitychange', syncAnimation);
   window.addEventListener('resize', resize);
   window.addEventListener('mousemove', e => {
+    if (!inView) return;
     const rect = canvas.getBoundingClientRect();
     mouse.x = e.clientX - rect.left;
     mouse.y = e.clientY - rect.top;
   });
 
-  init();
+
 })();
 
 /*    TYPED.JS    */
@@ -157,7 +165,7 @@ function triggerHeroEntrance() {
     typeSpeed: 55,
     backSpeed: 30,
     backDelay: 1800,
-    startDelay: 3000,
+    startDelay: 350,
     loop: true,
     cursorChar: '|',
     smartBackspace: true
@@ -353,23 +361,23 @@ function var_(name, fallback) {
   if (window.innerWidth < 640) return;
 
   let mouseX = 0, mouseY = 0;
-  let outX = 0, outY = 0;
+  let outX = 0, outY = 0, cursorFrame = 0;
 
   on(document, 'mousemove', e => {
     mouseX = e.clientX;
     mouseY = e.clientY;
-    dot.style.left = mouseX + 'px';
-    dot.style.top = mouseY + 'px';
+    dot.style.translate = mouseX + 'px ' + mouseY + 'px';
+    if (!cursorFrame) cursorFrame = requestAnimationFrame(animateCursor);
   });
 
-  // Smooth outline follow
-  (function animateCursor() {
+  function animateCursor() {
     outX += (mouseX - outX) * 0.12;
     outY += (mouseY - outY) * 0.12;
-    outline.style.left = outX + 'px';
-    outline.style.top = outY + 'px';
-    requestAnimationFrame(animateCursor);
-  })();
+    const moving = Math.abs(mouseX - outX) + Math.abs(mouseY - outY) > 0.25;
+    if (!moving) { outX = mouseX; outY = mouseY; }
+    outline.style.translate = outX + 'px ' + outY + 'px';
+    cursorFrame = moving ? requestAnimationFrame(animateCursor) : 0;
+  }
 
   // Hover effects
   const interactables = 'a, button, .skill-card, .project-card, .service-card, input, textarea';
