@@ -271,6 +271,11 @@ function var_(name, fallback) {
 
 /*    ANIMATED COUNTERS    */
 (function initCounters() {
+  const total = $('.projects-grid .project-card').length;
+  $('[data-project-count]').forEach(el => {
+    el.textContent = total;
+    if (el.hasAttribute('data-count')) el.dataset.count = total;
+  });
   const counters = $$('.stat-number[data-count]');
   if (!counters.length) return;
 
